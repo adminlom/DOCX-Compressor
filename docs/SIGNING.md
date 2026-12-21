@@ -2,7 +2,7 @@
 
 - Current status: unsigned preview. No claim of SignPath endorsement, approval or signed releases.
 - Public MIT-licensed repository: github.com/adminlom/DOCX-Compressor.
-- Maintain the project and release a documented working version before applying.
+- First Foundation application declined (insufficient public trust and visibility). Maintain the project and gain genuine independent adoption before reapplying.
 - Verify 2FA/MFA for all GitHub and SignPath maintainers; designate author, reviewer and signing approver roles.
 - Request SignPath Foundation open source service: https://signpath.org/
 - Read and comply with https://signpath.org/terms.html.
@@ -15,4 +15,4 @@
 
 Do not add the Foundation's required attribution as a claim of existing sponsorship before the service is approved. Signing does not guarantee universal SmartScreen reputation or override enterprise policy.
 
-Privacy policy: this program processes selected documents locally and does not transfer information to networked systems. Its code uses .NET Framework libraries included with Windows.
+Privacy policy: this program processes selected documents locally and does not transfer information to networked systems. The application bundles .NET 10 libraries in the self-contained EXE.

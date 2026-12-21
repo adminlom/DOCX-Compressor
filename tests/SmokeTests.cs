@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Xml;
 using System.Security.Cryptography;
+using System.Diagnostics;
 
 internal static class SmokeTests
 {
@@ -16,7 +17,7 @@ internal static class SmokeTests
     const string OfficeRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     static int assertions;
 
-    static int Main()
+    static int Main(string[] args)
     {
         string root = Path.Combine(Path.GetTempPath(), "docx-compressor-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -26,6 +27,10 @@ internal static class SmokeTests
             TestNoImages(root);
             TestInvalid(root);
             TestSigned(root);
+            if (args.Length == 2 && args[0] == "--published")
+                TestPublished(root, Path.GetFullPath(args[1]));
+            else if (args.Length != 0)
+                throw new ArgumentException("Usage: SmokeTests [--published path-to-exe]");
             Check(Directory.GetFiles(root, ".docx-compressor-*.tmp").Length == 0, "No leaked temporary archives");
             Console.WriteLine("PASS: " + assertions + " assertions.");
             return 0;
@@ -157,6 +162,61 @@ internal static class SmokeTests
         var repeat = Program.Compress(input, null);
         Check(repeat.Path.EndsWith("_ultra_1.docx"), "Repeat output uses unique name");
         Check(Hash(r.Path) == firstHash, "Earlier output unchanged");
+    }
+
+    static int RunPublished(string exe, string document, string workingDir)
+    {
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = workingDir };
+        info.ArgumentList.Add("--compress");
+        info.ArgumentList.Add(document);
+        // Launch by absolute path and point DOTNET_ROOT overrides to a nonexistent directory.
+        string missingRoot = Path.Combine(workingDir, "missing-dotnet");
+        info.Environment["DOTNET_ROOT"] = missingRoot;
+        info.Environment["DOTNET_ROOT_X64"] = missingRoot;
+        info.Environment["DOTNET_ROOT_X86"] = missingRoot;
+        info.Environment["DOTNET_ROOT(x86)"] = missingRoot;
+        info.Environment["DOTNET_MULTILEVEL_LOOKUP"] = "0";
+        info.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = Path.Combine(workingDir, "bundle-cache");
+        using (var process = Process.Start(info))
+        {
+            if (process == null) throw new Exception("Could not start the published EXE");
+            if (!process.WaitForExit(120000))
+            {
+                process.Kill();
+                process.WaitForExit();
+                throw new Exception("Published EXE timed out");
+            }
+            return process.ExitCode;
+        }
+    }
+
+    static void TestPublished(string root, string exe)
+    {
+        // Copy the exact distributable EXE to an otherwise empty folder.
+        string folder = Path.Combine(root, "published-only");
+        Directory.CreateDirectory(folder);
+        string isolated = Path.Combine(folder, "DocxCompressor.exe");
+        File.Copy(exe, isolated);
+        string input = Path.Combine(root, "Автономний тест.docx");
+        Package(input, true, false);
+        string hash = Hash(input);
+        Check(RunPublished(isolated, input, folder) == 0, "Standalone EXE compresses DOCX");
+        string output = Path.Combine(root, "Автономний тест_ultra.docx");
+        Check(File.Exists(output), "Standalone EXE creates output");
+        Check(Hash(input) == hash, "Standalone EXE preserves original SHA-256");
+        Check(new FileInfo(output).Length < new FileInfo(input).Length, "Standalone EXE reduces file size");
+        using (var a = ZipFile.OpenRead(input))
+        using (var b = ZipFile.OpenRead(output))
+        {
+            Check(Read(a, "word/document.xml").SequenceEqual(Read(b, "word/document.xml")), "Standalone EXE preserves document XML");
+            using (var m = new MemoryStream(Read(b, "word/media/picture_compressed1.jpg")))
+            using (var image = new Bitmap(m))
+                Check(image.Width == 640 && image.Height == 480, "Standalone EXE image dimensions");
+        }
+        string invalid = Path.Combine(root, "invalid-published.docx");
+        File.WriteAllText(invalid, "not a ZIP");
+        Check(RunPublished(isolated, invalid, folder) == 1, "Standalone EXE rejects invalid input");
+        Check(!File.Exists(Path.Combine(root, "invalid-published_ultra.docx")), "Standalone EXE leaves no invalid output");
     }
 
     static void TestNoImages(string root)
