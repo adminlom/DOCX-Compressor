@@ -14,9 +14,9 @@ using System.Xml;
 [assembly: System.Reflection.AssemblyDescription("Local, offline DOCX image compressor")]
 [assembly: System.Reflection.AssemblyProduct("DOCX Compressor")]
 [assembly: System.Reflection.AssemblyCompany("DOCX Compressor")]
-[assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.1.0-preview")]
+[assembly: System.Reflection.AssemblyVersion("0.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.1.1-preview")]
 
 internal static class Program
 {
@@ -28,8 +28,15 @@ internal static class Program
     const string TypesNS = "http://schemas.openxmlformats.org/package/2006/content-types";
 
     [STAThread]
-    static void Main()
+    static int Main(string[] args)
     {
+        // Noninteractive entry point for end-to-end tests (same compression engine).
+        if (args.Length != 0)
+        {
+            if (args.Length != 2 || args[0] != "--compress") return 2;
+            try { Compress(args[1], null); return 0; }
+            catch (Exception) { return 1; }
+        }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         string input;
@@ -40,7 +47,7 @@ internal static class Program
             picker.CheckFileExists = true;
             picker.Multiselect = false;
             picker.RestoreDirectory = true;
-            if (picker.ShowDialog() != DialogResult.OK) return;
+            if (picker.ShowDialog() != DialogResult.OK) return 0;
             input = picker.FileName;
         }
         try
@@ -67,7 +74,9 @@ internal static class Program
         {
             MessageBox.Show("Не вдалося обробити документ.\nОригінал не змінено.\n\n" +
                 ex.Message, "DOCX Compressor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
         }
+        return 0;
     }
 
     static string SizeText(long n)
